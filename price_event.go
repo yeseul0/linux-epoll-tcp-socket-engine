@@ -52,7 +52,7 @@ type KISResponse struct {
 	VI_STND_PRC                  float64 `json:"VI_STND_PRC"`                  // 정적VI발동기준가
 }
 
-// 내부 라우팅 및 브로드캐스트용 경량 구조체
+// 내부 라우팅 및 브로드캐스트용 구조체
 type PriceEvent struct {
 	StockCode   string  `json:"stock_code"`   // 종목코드 (라우팅 키)
 	Time        string  `json:"time"`         // 체결 시간
