@@ -24,7 +24,7 @@ const (
 
 // KIS WebSocket 수신 시작 (main.go에서 고루틴으로 호출)
 // approval_key 만료(24시간) 또는 연결 끊김 시 자동 재연결
-func startKISReceiver() {
+func startKISReceiver(broadcastChannel chan PriceEvent) {
 	appKey := os.Getenv("KIS_APP_KEY")
 	appSecret := os.Getenv("KIS_APP_SECRET")
 	stockCodes := strings.Split(os.Getenv("KIS_STOCK_CODES"), ",")
@@ -37,7 +37,7 @@ func startKISReceiver() {
 	}
 
 	for {
-		err := runKISSession(appKey, appSecret, stockCodes)
+		err := runKISSession(appKey, appSecret, stockCodes, broadcastChannel)
 		log.Printf("[KIS] 세션 종료 (%v), 5초 후 재연결...", err)
 		time.Sleep(5 * time.Second)
 	}
@@ -45,7 +45,7 @@ func startKISReceiver() {
 
 // 단일 KIS 세션: approval_key 발급 → WS 연결 → 구독 → 수신 루프
 // receiveLoop가 리턴하면(연결 끊김 또는 에러) 이 함수도 리턴 → 상위에서 재연결
-func runKISSession(appKey, appSecret string, stockCodes []string) error {
+func runKISSession(appKey, appSecret string, stockCodes []string, broadcastChannel chan PriceEvent) error {
 	// approval_key 발급
 	approvalKey, err := getApprovalKey(appKey, appSecret)
 	if err != nil {
@@ -75,7 +75,7 @@ func runKISSession(appKey, appSecret string, stockCodes []string) error {
 	}
 
 	// 실시간 데이터 수신 루프 (연결 끊기면 리턴)
-	receiveLoop(conn)
+	receiveLoop(conn, broadcastChannel)
 	return fmt.Errorf("receiveLoop 종료")
 }
 
@@ -137,7 +137,7 @@ func subscribe(conn *websocket.Conn, approvalKey, stockCode string) error {
 }
 
 // 수신 루프: 텍스트 파싱 → PriceEvent → broadcastChannel
-func receiveLoop(conn *websocket.Conn) {
+func receiveLoop(conn *websocket.Conn, broadcastChannel chan PriceEvent) {
 	for {
 		_, raw, err := conn.ReadMessage()
 		if err != nil {
