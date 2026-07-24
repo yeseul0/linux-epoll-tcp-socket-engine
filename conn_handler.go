@@ -13,11 +13,11 @@ type SubscribeMsg struct {
 	StockCode string `json:"stock_code"` // KIS 종목코드
 }
 
-// epoll 이벤트 워커: taskChannel에서 clientFd를 받아 WS 프로토콜 처리
-func connHandler(id int, taskChannel chan int, epollFd int) {
+// epoll 이벤트 워커: connEventChannel에서 clientFd를 받아 WS 프로토콜 처리
+func connHandler(id int, connEventChannel chan int, epollFd int) {
 	buf := make([]byte, 4096)
 
-	for fd := range taskChannel {
+	for fd := range connEventChannel {
 		n, err := syscall.Read(fd, buf) //fd(소켓)에서 데이터를 읽어서 buf에 채워. n은 읽은 바이트 수,
 
 		if err != nil {
@@ -77,4 +77,12 @@ func connHandler(id int, taskChannel chan int, epollFd int) {
 		// 처리 완료 → 다음 메시지 대기
 		rearmEpoll(epollFd, fd)
 	}
+}
+
+func startConnHandlers(workerCount int, connEventChannel chan int, epollFd int) {
+	for i := 1; i <= workerCount; i++ {
+		go connHandler(i, connEventChannel, epollFd)
+	}
+	fmt.Printf("[Server] connHandler 워커 %d개 가동\n", workerCount)
+
 }

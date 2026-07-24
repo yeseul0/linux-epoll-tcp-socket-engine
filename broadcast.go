@@ -29,9 +29,9 @@ func broadcastWorker(id int, broadcastChannel chan PriceEvent) {
 }
 
 // broadcast 워커풀 시작 (main.go에서 호출)
-func startBroadcastWorkers(count int, broadcastChannel chan PriceEvent) {
-	for i := 1; i <= count; i++ {
+func startBroadcastWorkers(workerCount int, broadcastChannel chan PriceEvent) {
+	for i := 1; i <= workerCount; i++ {
 		go broadcastWorker(i, broadcastChannel)
 	}
-	fmt.Printf("[Broadcast] 워커 %d개 가동\n", count)
+	fmt.Printf("[Broadcast] 워커 %d개 가동\n", workerCount)
 }

@@ -10,9 +10,11 @@ import (
 )
 
 const (
-	WorkerCount    = 50   //connHandler 고루틴 수
-	broadcastCount = 10   //broadcast 고루틴 수
-	acceptBacklog  = 4096 // 커널 Accept 큐 크기
+	connHandlerCount     = 50   //connHandler 고루틴 수
+	broadcastWorkerCount = 10   //broadcast 고루틴 수
+	acceptBacklog        = 4096 // 커널 Accept 큐 크기
+	connEventBufSize     = 1000 // connEventChannel(연결 이벤트) 버퍼 크기
+	broadcastBufSize     = 1000 // broadcastChannel(가격 이벤트) 버퍼 크기
 )
 
 // 전체 구독 레지스트리 (패키지 전역)
@@ -61,22 +63,17 @@ func main() {
 	}
 	defer syscall.Close(epollFd)
 
-	// ── 4. 채널 생성 ───────────────────────────────────────────
-	taskChannel := make(chan int, 1000)
-	broadcastChannel := make(chan PriceEvent, 1000)
+	// ── 4. connEent 채널 생성 및 워커풀(connHandler) 시작 ─────────────────────────────
+	connEventChannel := make(chan int, connEventBufSize)
+	startConnHandlers(connHandlerCount, connEventChannel, epollFd)
 
-	// ── 5. connHandler 워커풀 시작 ─────────────────────────────
-	for i := 1; i <= WorkerCount; i++ {
-		go connHandler(i, taskChannel, epollFd)
-	}
-	fmt.Printf("[Server] connHandler 워커 %d개 가동\n", WorkerCount)
+	// ── 5. broadcast 채널 생성 및 워커풀(broadcastWorker) 시작 ───────────────────────────────
+	broadcastChannel := make(chan PriceEvent, broadcastBufSize)
+	startBroadcastWorkers(broadcastWorkerCount, broadcastChannel)
 
-	// ── 6. broadcast 워커풀 시작 ───────────────────────────────
-	startBroadcastWorkers(broadcastCount, broadcastChannel)
-
-	// ── 7. KIS 실시간 수신 시작 ────────────────────────────────
+	// ── 6. KIS 실시간 수신 시작 ────────────────────────────────
 	go startKISReceiver(broadcastChannel)
 
-	// ── 8. 이벤트 루프 (블로킹) ────────────────────────────────
-	runEventLoop(epollFd, serverFd, taskChannel)
+	// ── 7. 이벤트 루프 (블로킹) ────────────────────────────────
+	runEventLoop(epollFd, serverFd, connEventChannel)
 }
