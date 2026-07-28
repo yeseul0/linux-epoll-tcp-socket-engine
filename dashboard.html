@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>KIS broadcast engine 대시보드</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e0e0e0; }
+
+    header {
+      padding: 16px 24px;
+      background: #1a1d27;
+      border-bottom: 1px solid #2a2d3a;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { font-size: 16px; font-weight: 600; color: #fff; }
+    header span { font-size: 12px; color: #888; }
+
+    .tabs {
+      display: flex;
+      gap: 2px;
+      padding: 12px 24px 0;
+      background: #1a1d27;
+      border-bottom: 1px solid #2a2d3a;
+    }
+    .tab {
+      padding: 8px 20px;
+      cursor: pointer;
+      font-size: 13px;
+      color: #888;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+    .tab.active { color: #4f9eff; border-bottom-color: #4f9eff; }
+    .tab:hover { color: #ccc; }
+
+    .panel { display: none; padding: 24px; }
+    .panel.active { display: block; }
+
+    /* ── 연결 상태 탭 ── */
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .stat-card {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 8px;
+      padding: 20px;
+    }
+    .stat-card .label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+    .stat-card .value { font-size: 24px; font-weight: 700; color: #fff; }
+    .stat-card .value.green { color: #4caf50; }
+    .stat-card .value.red { color: #f44336; }
+
+    .dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #f44336;
+      margin-right: 6px;
+      animation: pulse 1.5s infinite;
+    }
+    .dot.connected { background: #4caf50; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    /* ── 틱차트 탭 ── */
+    .stock-btns { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+    .stock-btn {
+      padding: 6px 16px;
+      border: 1px solid #2a2d3a;
+      border-radius: 20px;
+      background: transparent;
+      color: #888;
+      cursor: pointer;
+      font-size: 13px;
+      transition: all 0.2s;
+    }
+    .stock-btn.active { background: #4f9eff22; border-color: #4f9eff; color: #4f9eff; }
+
+    .price-header {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .price-header .current-price { font-size: 32px; font-weight: 700; color: #fff; }
+    .price-header .change { font-size: 14px; }
+    .price-header .change.up { color: #f44336; }
+    .price-header .change.down { color: #4caf50; }
+
+    .chart-wrap { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 8px; padding: 20px; }
+    canvas { max-height: 360px; }
+
+    /* ── 브로드캐스트 로그 탭 ── */
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .log-header span { font-size: 12px; color: #888; }
+    .clear-btn {
+      padding: 4px 12px;
+      background: transparent;
+      border: 1px solid #2a2d3a;
+      border-radius: 4px;
+      color: #888;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .clear-btn:hover { border-color: #888; color: #ccc; }
+
+    .log-table-wrap {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      padding: 10px 14px;
+      text-align: left;
+      font-size: 11px;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid #2a2d3a;
+    }
+    tbody tr { border-bottom: 1px solid #1e2130; transition: background 0.1s; }
+    tbody tr:hover { background: #1e2130; }
+    tbody td { padding: 9px 14px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge.up { background: #f4433622; color: #f44336; }
+    .badge.down { background: #4caf5022; color: #4caf50; }
+    .badge.flat { background: #88888822; color: #888; }
+    .no-data { text-align: center; color: #888; padding: 40px; font-size: 13px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>KIS broadcast engine</h1>
+  <span id="header-status">● 연결 중...</span>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('chart')">틱 차트</div>
+  <div class="tab" onclick="switchTab('status')">연결 상태</div>
+  <div class="tab" onclick="switchTab('log')">브로드캐스트 로그</div>
+</div>
+
+<!-- ── 틱 차트 ── -->
+<div id="panel-chart" class="panel active">
+  <div class="stock-btns" id="stock-btns"></div>
+  <div class="price-header">
+    <span class="current-price" id="current-price">-</span>
+    <span class="change" id="current-change">-</span>
+  </div>
+  <div class="chart-wrap">
+    <canvas id="tickChart"></canvas>
+  </div>
+</div>
+
+<!-- ── 연결 상태 ── -->
+<div id="panel-status" class="panel">
+  <div class="status-grid">
+    <div class="stat-card">
+      <div class="label">WebSocket</div>
+      <div class="value" id="ws-status"><span class="dot" id="ws-dot"></span>연결 중</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">총 수신 메시지</div>
+      <div class="value" id="total-msg">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">구독 종목 수</div>
+      <div class="value" id="stock-count">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">초당 수신 (TPS)</div>
+      <div class="value" id="tps">0</div>
+    </div>
+  </div>
+  <div class="stat-card" style="margin-bottom:16px">
+    <div class="label">서버 주소</div>
+    <div class="value" style="font-size:16px; margin-top:4px" id="server-addr">-</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">구독 중인 종목</div>
+    <div id="subscribed-list" style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap"></div>
+  </div>
+</div>
+
+<!-- ── 브로드캐스트 로그 ── -->
+<div id="panel-log" class="panel">
+  <div class="log-header">
+    <span id="log-count">0건 수신</span>
+    <button class="clear-btn" onclick="clearLog()">로그 지우기</button>
+  </div>
+  <div class="log-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>시각</th>
+          <th>종목</th>
+          <th>현재가</th>
+          <th>등락</th>
+          <th>등락률</th>
+          <th>거래량</th>
+          <th>매도호가</th>
+          <th>매수호가</th>
+        </tr>
+      </thead>
+      <tbody id="log-body">
+        <tr><td colspan="8" class="no-data">데이터를 기다리는 중...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  // ── 설정 ──────────────────────────────────────────────
+  const WS_URL = 'ws://localhost:8080'
+  const STOCKS = [
+    { code: '005930', name: '삼성전자' },
+    { code: '000660', name: 'SK하이닉스' },
+    { code: '035420', name: 'NAVER' },
+  ]
+  const MAX_TICKS = 60   // 차트에 표시할 최대 틱 수
+  const MAX_LOGS  = 200  // 로그 최대 행 수
+
+  // ── 상태 ──────────────────────────────────────────────
+  let ws = null
+  let selectedStock = STOCKS[0].code
+  let totalMsg = 0
+  let logCount = 0
+  let tpsCount = 0
+  let chartData = {}   // { '005930': [{x: time, y: price}, ...] }
+
+  STOCKS.forEach(s => { chartData[s.code] = [] })
+
+  // ── Chart.js ──────────────────────────────────────────
+  const ctx = document.getElementById('tickChart').getContext('2d')
+  const chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      datasets: [{
+        label: '',
+        data: [],
+        borderColor: '#4f9eff',
+        backgroundColor: '#4f9eff11',
+        fill: true,
+        tension: 0.2,
+        pointRadius: 2,
+        borderWidth: 1.5,
+      }]
+    },
+    options: {
+      animation: false,
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          ticks: { color: '#888', maxTicksLimit: 8 },
+          grid: { color: '#2a2d3a' }
+        },
+        y: {
+          ticks: { color: '#888' },
+          grid: { color: '#2a2d3a' }
+        }
+      }
+    }
+  })
+
+  function updateChart() {
+    const ticks = chartData[selectedStock]
+    chart.data.labels = ticks.map(t => t.x)
+    chart.data.datasets[0].data = ticks.map(t => t.y)
+    chart.data.datasets[0].label = selectedStock
+    chart.update('none')
+  }
+
+  // ── 종목 버튼 렌더 ─────────────────────────────────────
+  const btnWrap = document.getElementById('stock-btns')
+  STOCKS.forEach(s => {
+    const btn = document.createElement('button')
+    btn.className = 'stock-btn' + (s.code === selectedStock ? ' active' : '')
+    btn.textContent = `${s.name} (${s.code})`
+    btn.onclick = () => {
+      selectedStock = s.code
+      document.querySelectorAll('.stock-btn').forEach(b => b.classList.remove('active'))
+      btn.classList.add('active')
+      updateChart()
+      updatePriceHeader()
+    }
+    btnWrap.appendChild(btn)
+  })
+
+  function updatePriceHeader() {
+    const ticks = chartData[selectedStock]
+    if (!ticks.length) {
+      document.getElementById('current-price').textContent = '-'
+      document.getElementById('current-change').textContent = ''
+      return
+    }
+    const last = ticks[ticks.length - 1]
+    document.getElementById('current-price').textContent = last.y.toLocaleString() + '원'
+    const el = document.getElementById('current-change')
+    el.textContent = `${last.changeSign} ${last.change.toLocaleString()}원 (${last.changeRate.toFixed(2)}%)`
+    el.className = 'change ' + (last.changeSign === '2' ? 'up' : last.changeSign === '5' ? 'down' : 'flat')
+  }
+
+  // ── WebSocket ──────────────────────────────────────────
+  function connect() {
+    document.getElementById('server-addr').textContent = WS_URL
+    ws = new WebSocket(WS_URL)
+
+    ws.onopen = () => {
+      setStatus(true)
+      STOCKS.forEach(s => {
+        ws.send(JSON.stringify({ action: 'subscribe', stock_code: s.code }))
+      })
+      renderSubscribedList()
+      document.getElementById('stock-count').textContent = STOCKS.length
+    }
+
+    ws.onmessage = (e) => {
+      const event = JSON.parse(e.data)
+      totalMsg++
+      tpsCount++
+      document.getElementById('total-msg').textContent = totalMsg
+
+      // 차트 데이터 추가
+      const ticks = chartData[event.stock_code]
+      if (ticks) {
+        ticks.push({
+          x: formatTime(event.time),
+          y: event.price,
+          change: event.change,
+          changeRate: event.change_rate,
+          changeSign: event.change_sign,
+        })
+        if (ticks.length > MAX_TICKS) ticks.shift()
+        if (event.stock_code === selectedStock) {
+          updateChart()
+          updatePriceHeader()
+        }
+      }
+
+      // 로그 추가
+      addLog(event)
+    }
+
+    ws.onclose = () => {
+      setStatus(false)
+      setTimeout(connect, 3000)
+    }
+
+    ws.onerror = () => ws.close()
+  }
+
+  function formatTime(t) {
+    if (!t || t.length < 6) return new Date().toLocaleTimeString()
+    return `${t.slice(0,2)}:${t.slice(2,4)}:${t.slice(4,6)}`
+  }
+
+  function setStatus(connected) {
+    const dot = document.getElementById('ws-dot')
+    const label = document.getElementById('ws-status')
+    const header = document.getElementById('header-status')
+    dot.className = 'dot' + (connected ? ' connected' : '')
+    label.innerHTML = `<span class="dot ${connected ? 'connected' : ''}"></span>${connected ? '연결됨' : '연결 끊김'}`
+    header.textContent = connected ? '● 연결됨' : '● 연결 끊김'
+    header.style.color = connected ? '#4caf50' : '#f44336'
+  }
+
+  function renderSubscribedList() {
+    const el = document.getElementById('subscribed-list')
+    el.innerHTML = STOCKS.map(s =>
+      `<span style="background:#4f9eff22;color:#4f9eff;padding:4px 10px;border-radius:4px;font-size:12px">${s.name} (${s.code})</span>`
+    ).join('')
+  }
+
+  // ── 로그 ──────────────────────────────────────────────
+  let firstLog = true
+  function addLog(ev) {
+    logCount++
+    document.getElementById('log-count').textContent = `${logCount}건 수신`
+
+    const tbody = document.getElementById('log-body')
+    if (firstLog) { tbody.innerHTML = ''; firstLog = false }
+
+    const sign = ev.change_sign
+    const badge = sign === '2' ? 'up' : sign === '5' ? 'down' : 'flat'
+    const signText = sign === '2' ? '▲' : sign === '5' ? '▼' : '-'
+
+    const tr = document.createElement('tr')
+    tr.innerHTML = `
+      <td style="color:#888">${formatTime(ev.time)}</td>
+      <td><strong>${ev.stock_code}</strong></td>
+      <td><strong>${ev.price?.toLocaleString()}원</strong></td>
+      <td><span class="badge ${badge}">${signText} ${ev.change?.toLocaleString()}</span></td>
+      <td class="${badge === 'up' ? 'up' : badge === 'down' ? 'down' : ''}" style="color:inherit">
+        ${ev.change_rate?.toFixed(2)}%
+      </td>
+      <td>${ev.volume?.toLocaleString()}</td>
+      <td style="color:#888">${ev.ask_price?.toLocaleString()}</td>
+      <td style="color:#888">${ev.bid_price?.toLocaleString()}</td>
+    `
+    tbody.insertBefore(tr, tbody.firstChild)
+
+    // 최대 행 수 유지
+    while (tbody.rows.length > MAX_LOGS) tbody.deleteRow(tbody.rows.length - 1)
+  }
+
+  function clearLog() {
+    document.getElementById('log-body').innerHTML = '<tr><td colspan="8" class="no-data">로그가 지워졌습니다.</td></tr>'
+    logCount = 0
+    firstLog = true
+    document.getElementById('log-count').textContent = '0건 수신'
+  }
+
+  // ── TPS 계산 (1초마다) ────────────────────────────────
+  setInterval(() => {
+    document.getElementById('tps').textContent = tpsCount
+    tpsCount = 0
+  }, 1000)
+
+  // ── 탭 전환 ───────────────────────────────────────────
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach((t, i) => {
+      t.classList.toggle('active', ['chart','status','log'][i] === name)
+    })
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'))
+    document.getElementById(`panel-${name}`).classList.add('active')
+  }
+
+  connect()
+</script>
+</body>
+</html>
