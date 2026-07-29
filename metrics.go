@@ -3,23 +3,40 @@ package main
 import "github.com/prometheus/client_golang/prometheus"
 
 var (
-	queueWaitHist = prometheus.NewHistogram(prometheus.HistogramOpts{
-		Name:    "broadcast_queue_wait_seconds",
-		Help:    "채널 대기 시간 (EnqueuedAt → worker 픽업)",
-		Buckets: prometheus.ExponentialBuckets(0.00001, 2, 20), // 10µs ~ 10s
-	})
-	writeHist = prometheus.NewHistogram(prometheus.HistogramOpts{
-		Name:    "broadcast_write_seconds",
-		Help:    "WriteFrame 소요 시간",
+	// ① receiver 처리 시간 (ReceivedAt → EnqueuedAt)
+	// a-1: 파싱 포함 / a-2: copy만 해서 짧아짐
+	receiverHist = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "tickcast_receiver_seconds",
+		Help:    "receiver 처리 시간 (ReceivedAt → EnqueuedAt)",
 		Buckets: prometheus.ExponentialBuckets(0.00001, 2, 20),
 	})
+	// ② 큐 대기 시간 (EnqueuedAt → DequeuedAt)
+	queueWaitHist = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "tickcast_queue_wait_seconds",
+		Help:    "채널 대기 시간 (EnqueuedAt → worker 픽업)",
+		Buckets: prometheus.ExponentialBuckets(0.00001, 2, 20),
+	})
+	// ③ worker 처리 시간 (DequeuedAt → WriteStart)
+	// a-1: ToJSON+조회 / a-2: 파싱+ToJSON+조회로 길어짐
+	workerHist = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "tickcast_worker_seconds",
+		Help:    "worker 처리 시간 (DequeuedAt → WriteStart)",
+		Buckets: prometheus.ExponentialBuckets(0.00001, 2, 20),
+	})
+	// ④ 전송 시간 (WriteStart → WriteFinish)
+	writeHist = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "tickcast_write_seconds",
+		Help:    "WriteFrame 소요 시간 (구독자 전원)",
+		Buckets: prometheus.ExponentialBuckets(0.00001, 2, 20),
+	})
+	// ⑤ e2e latency (ReceivedAt → WriteFinish)
 	totalLatencyHist = prometheus.NewHistogram(prometheus.HistogramOpts{
-		Name:    "broadcast_total_latency_seconds",
+		Name:    "tickcast_total_latency_seconds",
 		Help:    "e2e latency (ReceivedAt → WriteFrame 완료)",
 		Buckets: prometheus.ExponentialBuckets(0.00001, 2, 20),
 	})
 )
 
 func init() {
-	prometheus.MustRegister(queueWaitHist, writeHist, totalLatencyHist)
+	prometheus.MustRegister(receiverHist, queueWaitHist, workerHist, writeHist, totalLatencyHist)
 }

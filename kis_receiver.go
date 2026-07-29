@@ -195,6 +195,7 @@ func receiveLoop(conn *websocket.Conn, broadcastChannels []chan PriceEvent) {
 				SeqNum:     nextSeq(stockCode),
 				EnqueuedAt: time.Now(), // 채널 투입 직전
 			}
+			receiverHist.Observe(event.EnqueuedAt.Sub(event.ReceivedAt).Seconds()) // ①
 			routeChannel(event.StockCode, broadcastChannels) <- event
 		}
 	}

@@ -22,10 +22,7 @@ func broadcastWorker(id int, ch chan PriceEvent) {
 		dequeuedAt := time.Now()
 		queueWaitHist.Observe(dequeuedAt.Sub(event.EnqueuedAt).Seconds())
 
-		parseStart := time.Now()
 		parsePriceEvent(event.RawFields, &event)
-		parseFinish := time.Now()
-		parseHist.Observe(parseFinish.Sub(parseStart).Seconds())
 
 		data, err := event.ToJSON()
 		if err != nil {
@@ -34,6 +31,7 @@ func broadcastWorker(id int, ch chan PriceEvent) {
 
 		subscribers := globalRegistry.GetSubscribers(event.StockCode)
 		writeStart := time.Now()
+		workerHist.Observe(writeStart.Sub(dequeuedAt).Seconds()) // ③
 		for _, fd := range subscribers {
 			if err := WriteFrame(fd, data); err != nil {
 				if err == syscall.EAGAIN || err == syscall.EWOULDBLOCK {
