@@ -13,8 +13,7 @@ const (
 	connHandlerCount     = 50   //connHandler 고루틴 수
 	broadcastWorkerCount = 10   //broadcast 고루틴 수
 	acceptBacklog        = 4096 // 커널 Accept 큐 크기
-	connEventBufSize     = 1000 // connEventChannel(연결 이벤트) 버퍼 크기
-	broadcastBufSize     = 1000 // broadcastChannel(가격 이벤트) 버퍼 크기
+	connEventBufSize = 1000 // connEventChannel(연결 이벤트) 버퍼 크기
 )
 
 // 전체 구독 레지스트리 (패키지 전역)
@@ -67,12 +66,11 @@ func main() {
 	connEventChannel := make(chan int, connEventBufSize)
 	startConnHandlers(connHandlerCount, connEventChannel, epollFd)
 
-	// ── 5. broadcast 채널 생성 및 워커풀(broadcastWorker) 시작 ───────────────────────────────
-	broadcastChannel := make(chan PriceEvent, broadcastBufSize)
-	startBroadcastWorkers(broadcastWorkerCount, broadcastChannel)
+	// ── 5. broadcast 워커풀 시작 (hash 라우팅, 채널 N개) ─────────
+	broadcastChannels := startBroadcastWorkers(broadcastWorkerCount)
 
 	// ── 6. KIS 실시간 수신 시작 ────────────────────────────────
-	go startKISReceiver(broadcastChannel)
+	go startKISReceiver(broadcastChannels)
 
 	// ── 7. 이벤트 루프 (블로킹) ────────────────────────────────
 	runEventLoop(epollFd, serverFd, connEventChannel)
