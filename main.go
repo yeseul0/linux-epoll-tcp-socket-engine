@@ -72,14 +72,14 @@ func main() {
 	// ── 5. broadcast 워커풀 시작 (hash 라우팅, 채널 N개) ─────────
 	broadcastChannels := startBroadcastWorkers(broadcastWorkerCount)
 
-	// ── 6. /metrics 엔드포인트 (Prometheus scrape용, :9091) ────
+	// ── 6. KIS 실시간 수신 시작 ────────────────────────────────
+	go startKISReceiver(broadcastChannels)
+
+	// ── 7. /metrics 엔드포인트 (Prometheus scrape용, :9091) ────
 	go func() {
 		http.Handle("/metrics", promhttp.Handler())
 		log.Fatal(http.ListenAndServe(":9091", nil))
 	}()
-
-	// ── 7. KIS 실시간 수신 시작 ────────────────────────────────
-	go startKISReceiver(broadcastChannels)
 
 	// ── 8. 이벤트 루프 (블로킹) ────────────────────────────────
 	runEventLoop(epollFd, serverFd, connEventChannel)
