@@ -20,22 +20,26 @@ func routeChannel(stockCode string, channels []chan PriceEvent) chan PriceEvent 
 // 채널 1개 = 워커 1개 → 같은 채널로 온 이벤트는 항상 순서대로 처리
 func broadcastWorker(id int, ch chan PriceEvent) {
 	for event := range ch {
+		dequeuedAt := time.Now()
+		queueWaitHist.Observe(dequeuedAt.Sub(event.EnqueuedAt).Seconds())
+
 		data, err := event.ToJSON()
 		if err != nil {
 			continue
 		}
 
 		subscribers := globalRegistry.GetSubscribers(event.StockCode)
+		writeStart := time.Now()
 		for _, fd := range subscribers {
 			if err := WriteFrame(fd, data); err != nil {
 				globalRegistry.Remove(fd)
 				syscall.Close(fd)
 			}
 		}
-
-		// 시세 수신 ~ 마지막 WriteFrame 완료까지 latency
-		latency := time.Since(event.ReceivedAt)
-		fmt.Printf("[Broadcast #%d] %s → %d명, latency: %v\n", id, event.StockCode, len(subscribers), latency)
+		writeFinish := time.Now()
+		writeHist.Observe(writeFinish.Sub(writeStart).Seconds())
+		totalLatencyHist.Observe(writeFinish.Sub(event.ReceivedAt).Seconds())
+		fmt.Printf("[Broadcast #%d] %s → %d명, latency: %v\n", id, event.StockCode, len(subscribers), writeFinish.Sub(event.ReceivedAt))
 	}
 }
 

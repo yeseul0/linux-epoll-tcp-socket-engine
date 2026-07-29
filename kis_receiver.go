@@ -144,6 +144,7 @@ func receiveLoop(conn *websocket.Conn, broadcastChannels []chan PriceEvent) {
 			log.Printf("[KIS] 수신 에러 (연결 종료): %v", err)
 			return
 		}
+		receivedAt := time.Now() // 수신 즉시 기록 (파싱 전)
 
 		msg := string(raw)
 
@@ -175,7 +176,8 @@ func receiveLoop(conn *websocket.Conn, broadcastChannels []chan PriceEvent) {
 				break
 			}
 			event := parsePriceEvent(fields[start : start+kisFields])
-			event.ReceivedAt = time.Now()
+			event.ReceivedAt = receivedAt
+			event.EnqueuedAt = time.Now() // 채널 투입 직전
 			routeChannel(event.StockCode, broadcastChannels) <- event
 		}
 	}
