@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	connHandlerCount     = 50   //connHandler 고루틴 수
-	broadcastWorkerCount = 10   //broadcast 고루틴 수
-	acceptBacklog        = 4096 // 커널 Accept 큐 크기
-	connEventBufSize = 1000 // connEventChannel(연결 이벤트) 버퍼 크기
+	connHandlerCount      = 50   // connHandler 고루틴 수
+	broadcastChannelCount = 1    // broadcast 채널 수
+	broadcastWorkerCount  = 10   // 채널당 워커 수
+	acceptBacklog         = 4096 // 커널 Accept 큐 크기
+	connEventBufSize      = 1000 // connEventChannel(연결 이벤트) 버퍼 크기
 )
 
 // 전체 구독 레지스트리 (패키지 전역)
@@ -70,7 +71,7 @@ func main() {
 	startConnHandlers(connHandlerCount, connEventChannel, epollFd)
 
 	// ── 5. broadcast 워커풀 시작 (hash 라우팅, 채널 N개) ─────────
-	broadcastChannels := startBroadcastWorkers(broadcastWorkerCount)
+	broadcastChannels := startBroadcastWorkers(broadcastChannelCount, broadcastWorkerCount)
 
 	// ── 6. KIS 실시간 수신 시작 ────────────────────────────────
 	go startKISReceiver(broadcastChannels)

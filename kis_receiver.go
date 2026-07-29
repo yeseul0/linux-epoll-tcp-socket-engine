@@ -12,8 +12,18 @@ import (
 	"strings"
 	"time"
 
+	"sync"
+	"sync/atomic"
+
 	"github.com/gorilla/websocket"
 )
+
+var seqCounters sync.Map
+
+func nextSeq(stockCode string) int64 {
+	val, _ := seqCounters.LoadOrStore(stockCode, new(int64))
+	return atomic.AddInt64(val.(*int64), 1)
+}
 
 const (
 	kisWSURL   = "ws://ops.koreainvestment.com:21000"                       // 실전 WebSocket
@@ -177,7 +187,8 @@ func receiveLoop(conn *websocket.Conn, broadcastChannels []chan PriceEvent) {
 			}
 			event := parsePriceEvent(fields[start : start+kisFields])
 			event.ReceivedAt = receivedAt
-			event.EnqueuedAt = time.Now() // 채널 투입 직전
+			event.EnqueuedAt = time.Now()           // 채널 투입 직전
+			event.SeqNum = nextSeq(event.StockCode) //
 			routeChannel(event.StockCode, broadcastChannels) <- event
 		}
 	}

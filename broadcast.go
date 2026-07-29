@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"hash/fnv"
 	"syscall"
 	"time"
@@ -32,6 +31,10 @@ func broadcastWorker(id int, ch chan PriceEvent) {
 		writeStart := time.Now()
 		for _, fd := range subscribers {
 			if err := WriteFrame(fd, data); err != nil {
+				if err == syscall.EAGAIN || err == syscall.EWOULDBLOCK {
+					// slow consumer: 이번 틱 skip (다음 틱으로 자연스럽게 복구)
+					continue
+				}
 				globalRegistry.Remove(fd)
 				syscall.Close(fd)
 			}
@@ -39,17 +42,21 @@ func broadcastWorker(id int, ch chan PriceEvent) {
 		writeFinish := time.Now()
 		writeHist.Observe(writeFinish.Sub(writeStart).Seconds())
 		totalLatencyHist.Observe(writeFinish.Sub(event.ReceivedAt).Seconds())
-		fmt.Printf("[Broadcast #%d] %s → %d명, latency: %v\n", id, event.StockCode, len(subscribers), writeFinish.Sub(event.ReceivedAt))
+		// fmt.Printf("[Broadcast #%d] %s → %d명, latency: %v\n", id, event.StockCode, len(subscribers), writeFinish.Sub(event.ReceivedAt))
 	}
 }
 
-// broadcast 워커풀 시작: N개 채널 생성, 각 채널마다 전용 워커 1개
-func startBroadcastWorkers(n int) []chan PriceEvent {
-	channels := make([]chan PriceEvent, n)
-	for i := 0; i < n; i++ {
+// broadcast 워커풀 시작
+// channelCount: 채널 수 (hash 라우팅 분산 단위)
+// workerCount:  채널당 워커 수 (1이면 순서 보장, >1이면 병렬 처리 but 순서 미보장)
+func startBroadcastWorkers(channelCount, workerCount int) []chan PriceEvent {
+	channels := make([]chan PriceEvent, channelCount)
+	for i := 0; i < channelCount; i++ {
 		channels[i] = make(chan PriceEvent, 1000)
-		go broadcastWorker(i+1, channels[i])
+		for w := 0; w < workerCount; w++ {
+			id := i*workerCount + w + 1
+			go broadcastWorker(id, channels[i])
+		}
 	}
-	fmt.Printf("[Broadcast] 워커 %d개 가동 (hash 라우팅)\n", n)
 	return channels
 }
