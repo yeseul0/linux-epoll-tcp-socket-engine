@@ -20,7 +20,7 @@ func routeChannel(stockCode string, channels []chan PriceEvent) chan PriceEvent 
 func broadcastWorker(id int, ch chan PriceEvent) {
 	for event := range ch {
 		dequeuedAt := time.Now()
-		queueWaitHist.Observe(dequeuedAt.Sub(event.EnqueuedAt).Seconds())
+		queueWaitHist.Observe(dequeuedAt.Sub(event.EnqueuedAt).Seconds()) // 2) queueWaitHist 그리기
 
 		data, err := event.ToJSON()
 		if err != nil {
@@ -29,6 +29,7 @@ func broadcastWorker(id int, ch chan PriceEvent) {
 
 		subscribers := globalRegistry.GetSubscribers(event.StockCode)
 		writeStart := time.Now()
+		workerHist.Observe(writeStart.Sub(dequeuedAt).Seconds()) // 3) workerHist 그리기
 		for _, fd := range subscribers {
 			if err := WriteFrame(fd, data); err != nil {
 				if err == syscall.EAGAIN || err == syscall.EWOULDBLOCK {
@@ -40,8 +41,8 @@ func broadcastWorker(id int, ch chan PriceEvent) {
 			}
 		}
 		writeFinish := time.Now()
-		writeHist.Observe(writeFinish.Sub(writeStart).Seconds())
-		totalLatencyHist.Observe(writeFinish.Sub(event.ReceivedAt).Seconds())
+		writeHist.Observe(writeFinish.Sub(writeStart).Seconds())              // 4) writeHist 그리기
+		totalLatencyHist.Observe(writeFinish.Sub(event.ReceivedAt).Seconds()) // 5) totalLatencyHist 그리기
 		// fmt.Printf("[Broadcast #%d] %s → %d명, latency: %v\n", id, event.StockCode, len(subscribers), writeFinish.Sub(event.ReceivedAt))
 	}
 }
