@@ -9,7 +9,7 @@ import (
 type PriceEvent struct {
 	ReceivedAt time.Time `json:"-"`       // KIS ReadMessage 직후 시각
 	EnqueuedAt time.Time `json:"-"`       // 채널 투입 직전 시각 (큐 대기 측정용)
-	SeqNum     int64     `json:"seq_num"` // KIS 시퀀스 번호 (e2e latency 측정용)
+	SeqNum     int64     `json:"seq_num"` // 종목별 이벤트 순서 검증용
 
 	StockCode   string  `json:"stock_code"`   // 종목코드 (라우팅 키)
 	Time        string  `json:"time"`         // 체결 시간
