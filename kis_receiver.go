@@ -185,29 +185,33 @@ func receiveLoop(conn *websocket.Conn, broadcastChannels []chan PriceEvent) {
 				log.Printf("[KIS] 필드 수 부족: 예상 %d, 실제 %d", start+kisFields, len(fields))
 				break
 			}
-			event := parsePriceEvent(fields[start : start+kisFields])
-			event.ReceivedAt = receivedAt
-			event.EnqueuedAt = time.Now()           // 채널 투입 직전
-			event.SeqNum = nextSeq(event.StockCode) //
+			stockCode := fields[start] // 라우팅용으로만 최소 추출
+			rawFields := make([]string, kisFields)
+			copy(rawFields, fields[start:start+kisFields])
+			event := PriceEvent{
+				ReceivedAt: receivedAt,
+				RawFields:  rawFields,
+				StockCode:  stockCode,
+				SeqNum:     nextSeq(stockCode),
+				EnqueuedAt: time.Now(), // 채널 투입 직전
+			}
 			routeChannel(event.StockCode, broadcastChannels) <- event
 		}
 	}
 }
 
-// ^로 split된 필드 배열 → PriceEvent (인덱스는 KIS 문서 기준)
-func parsePriceEvent(f []string) PriceEvent {
-	return PriceEvent{
-		StockCode:   f[0],
-		Time:        f[1],
-		Price:       toFloat(f[2]),
-		ChangeSign:  f[3],
-		Change:      toFloat(f[4]),
-		ChangeRate:  toFloat(f[5]),
-		AskPrice:    toFloat(f[10]),
-		BidPrice:    toFloat(f[11]),
-		Volume:      toFloat(f[12]),
-		AccumVolume: toFloat(f[13]),
-	}
+// ^로 split된 필드 배열 → PriceEvent 채움 (인덱스는 KIS 문서 기준)
+func parsePriceEvent(f []string, e *PriceEvent) {
+	e.StockCode = f[0]
+	e.Time = f[1]
+	e.Price = toFloat(f[2])
+	e.ChangeSign = f[3]
+	e.Change = toFloat(f[4])
+	e.ChangeRate = toFloat(f[5])
+	e.AskPrice = toFloat(f[10])
+	e.BidPrice = toFloat(f[11])
+	e.Volume = toFloat(f[12])
+	e.AccumVolume = toFloat(f[13])
 }
 
 func toFloat(s string) float64 {

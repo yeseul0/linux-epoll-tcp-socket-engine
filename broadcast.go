@@ -22,6 +22,11 @@ func broadcastWorker(id int, ch chan PriceEvent) {
 		dequeuedAt := time.Now()
 		queueWaitHist.Observe(dequeuedAt.Sub(event.EnqueuedAt).Seconds())
 
+		parseStart := time.Now()
+		parsePriceEvent(event.RawFields, &event)
+		parseFinish := time.Now()
+		parseHist.Observe(parseFinish.Sub(parseStart).Seconds())
+
 		data, err := event.ToJSON()
 		if err != nil {
 			continue
