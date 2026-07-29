@@ -2,36 +2,50 @@ package main
 
 import (
 	"fmt"
+	"hash/fnv"
 	"syscall"
+	"time"
 )
 
-// broadcast 워커: broadcastChannel에서 PriceEvent를 꺼내 구독자 전원에게 전송
-// [Before 버전] 여러 워커가 하나의 채널을 공유 →
-// 같은 종목의 이벤트 A, B가 서로 다른 워커에 배분될 수 있어 순서 보장 안 됨
-func broadcastWorker(id int, broadcastChannel chan PriceEvent) {
-	for event := range broadcastChannel {
+// hash(종목코드) % N 으로 채널 인덱스 결정
+// 같은 종목은 항상 같은 채널 → 같은 워커 → 순서 보장
+func routeChannel(stockCode string, channels []chan PriceEvent) chan PriceEvent {
+	h := fnv.New32a()
+	h.Write([]byte(stockCode))
+	idx := int(h.Sum32()) % len(channels)
+	return channels[idx]
+}
+
+// broadcast 워커: 전담 채널에서 PriceEvent 꺼내 구독자 전원에게 전송
+// 채널 1개 = 워커 1개 → 같은 채널로 온 이벤트는 항상 순서대로 처리
+func broadcastWorker(id int, ch chan PriceEvent) {
+	for event := range ch {
 		data, err := event.ToJSON()
 		if err != nil {
 			continue
 		}
 
 		subscribers := globalRegistry.GetSubscribers(event.StockCode)
-		fmt.Printf("[Broadcast #%d] %s → %d명 전송\n", id, event.StockCode, len(subscribers))
-
 		for _, fd := range subscribers {
 			if err := WriteFrame(fd, data); err != nil {
-				// 전송 실패 = dead connection → 레지스트리에서 제거
 				globalRegistry.Remove(fd)
 				syscall.Close(fd)
 			}
 		}
+
+		// 시세 수신 ~ 마지막 WriteFrame 완료까지 latency
+		latency := time.Since(event.ReceivedAt)
+		fmt.Printf("[Broadcast #%d] %s → %d명, latency: %v\n", id, event.StockCode, len(subscribers), latency)
 	}
 }
 
-// broadcast 워커풀 시작 (main.go에서 호출)
-func startBroadcastWorkers(workerCount int, broadcastChannel chan PriceEvent) {
-	for i := 1; i <= workerCount; i++ {
-		go broadcastWorker(i, broadcastChannel)
+// broadcast 워커풀 시작: N개 채널 생성, 각 채널마다 전용 워커 1개
+func startBroadcastWorkers(n int) []chan PriceEvent {
+	channels := make([]chan PriceEvent, n)
+	for i := 0; i < n; i++ {
+		channels[i] = make(chan PriceEvent, 1000)
+		go broadcastWorker(i+1, channels[i])
 	}
-	fmt.Printf("[Broadcast] 워커 %d개 가동\n", workerCount)
+	fmt.Printf("[Broadcast] 워커 %d개 가동 (hash 라우팅)\n", n)
+	return channels
 }
