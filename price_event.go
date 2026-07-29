@@ -1,10 +1,14 @@
 package main
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // 내부 라우팅 및 브로드캐스트용 구조체
 type PriceEvent struct {
-	StockCode   string  `json:"stock_code"`   // 종목코드 (라우팅 키)
+	ReceivedAt  time.Time `json:"-"`            // KIS 수신 시각 (latency 측정용, 클라이언트 미전송)
+	StockCode   string    `json:"stock_code"`   // 종목코드 (라우팅 키)
 	Time        string  `json:"time"`         // 체결 시간
 	Price       float64 `json:"price"`        // 현재가
 	ChangeSign  string  `json:"change_sign"`  // 전일 대비 부호 (프론트 빨간/파란 표시용)
