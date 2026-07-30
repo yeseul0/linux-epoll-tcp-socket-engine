@@ -35,6 +35,17 @@ var (
 	})
 )
 
+var (
+	// 채널별 종목 수 (hash % N 분포가 균등한가)
+	channelStockCount = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tickcast_channel_stock_count",
+		Help: "채널별 배정된 종목 수",
+	}, []string{"channel"})
+)
+
 func init() {
-	prometheus.MustRegister(receiverHist, queueWaitHist, workerHist, writeHist, totalLatencyHist)
+	prometheus.MustRegister(
+		receiverHist, queueWaitHist, workerHist, writeHist, totalLatencyHist,
+		channelStockCount,
+	)
 }
