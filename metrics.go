@@ -41,11 +41,17 @@ var (
 		Name: "tickcast_channel_stock_count",
 		Help: "채널별 배정된 종목 수",
 	}, []string{"channel"})
+
+	// 채널별 누적 이벤트 수 (거래량 가중 실제 부하)
+	channelEventCount = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "tickcast_channel_events_total",
+		Help: "채널별 누적 이벤트 수 (거래량 많은 종목이 쏠리면 불균등)",
+	}, []string{"channel"})
 )
 
 func init() {
 	prometheus.MustRegister(
 		receiverHist, queueWaitHist, workerHist, writeHist, totalLatencyHist,
-		channelStockCount,
+		channelStockCount, channelEventCount,
 	)
 }

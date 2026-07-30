@@ -20,6 +20,7 @@ func routeChannel(stockCode string, channels []chan PriceEvent) chan PriceEvent 
 	if _, loaded := seenStocks.LoadOrStore(stockCode, struct{}{}); !loaded {
 		channelStockCount.WithLabelValues(strconv.Itoa(idx)).Inc()
 	}
+	channelEventCount.WithLabelValues(strconv.Itoa(idx)).Inc()
 
 	return channels[idx]
 }
