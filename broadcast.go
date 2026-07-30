@@ -2,9 +2,13 @@ package main
 
 import (
 	"hash/fnv"
+	"strconv"
+	"sync"
 	"syscall"
 	"time"
 )
+
+var seenStocks sync.Map // stockCode → struct{}{} (처음 본 종목 추적)
 
 // hash(종목코드) % N 으로 채널 인덱스 결정
 // 같은 종목은 항상 같은 채널 → 같은 워커 → 순서 보장
@@ -12,6 +16,11 @@ func routeChannel(stockCode string, channels []chan PriceEvent) chan PriceEvent 
 	h := fnv.New32a()
 	h.Write([]byte(stockCode))
 	idx := int(h.Sum32()) % len(channels)
+
+	if _, loaded := seenStocks.LoadOrStore(stockCode, struct{}{}); !loaded {
+		channelStockCount.WithLabelValues(strconv.Itoa(idx)).Inc()
+	}
+
 	return channels[idx]
 }
 
