@@ -35,6 +35,15 @@ var (
 	})
 )
 
+var (
+	// receiver ReadMessage() 대기 시간 (≈0이면 TCP 버퍼 포화, 크면 receiver 여유)
+	readWaitHist = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "tickcast_read_wait_seconds",
+		Help:    "ReadMessage() 대기 시간 (0에 가까울수록 receiver 포화)",
+		Buckets: prometheus.ExponentialBuckets(0.00001, 2, 20),
+	})
+)
+
 func init() {
-	prometheus.MustRegister(receiverHist, queueWaitHist, workerHist, writeHist, totalLatencyHist)
+	prometheus.MustRegister(receiverHist, queueWaitHist, workerHist, writeHist, totalLatencyHist, readWaitHist)
 }
