@@ -149,12 +149,14 @@ func subscribe(conn *websocket.Conn, approvalKey, stockCode string) error {
 // 수신 루프: 텍스트 파싱 → PriceEvent → broadcastChannel
 func receiveLoop(conn *websocket.Conn, broadcastChannels []chan PriceEvent) {
 	for {
+		readStart := time.Now()
 		_, raw, err := conn.ReadMessage()
+		receivedAt := time.Now()
+		readWaitHist.Observe(receivedAt.Sub(readStart).Seconds())
 		if err != nil {
 			log.Printf("[KIS] 수신 에러 (연결 종료): %v", err)
 			return
-		}
-		receivedAt := time.Now() // 수신 즉시 기록 (파싱 전)
+		} // 수신 즉시 기록 (파싱 전)
 
 		msg := string(raw)
 
