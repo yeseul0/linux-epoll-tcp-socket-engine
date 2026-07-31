@@ -19,6 +19,7 @@ func routeChannel(stockCode string, channels []chan PriceEvent) chan PriceEvent 
 // 채널 1개 = 워커 1개 → 같은 채널로 온 이벤트는 항상 순서대로 처리
 func broadcastWorker(id int, ch chan PriceEvent) {
 	for event := range ch {
+		// fmt.Printf("[Worker#%d] %s seq=%d\n", id, event.StockCode, event.SeqNum)
 		dequeuedAt := time.Now()
 		queueWaitHist.Observe(dequeuedAt.Sub(event.EnqueuedAt).Seconds()) // 2) queueWaitHist 그리기
 
