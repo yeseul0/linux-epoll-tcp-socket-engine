@@ -21,6 +21,7 @@ func routeChannel(stockCode string, channels []chan PriceEvent) chan PriceEvent 
 		channelStockCount.WithLabelValues(strconv.Itoa(idx)).Inc()
 	}
 	channelEventCount.WithLabelValues(strconv.Itoa(idx)).Inc()
+	stockEventCount.WithLabelValues(stockCode).Inc()
 
 	return channels[idx]
 }
