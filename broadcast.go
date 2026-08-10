@@ -10,18 +10,25 @@ import (
 
 var seenStocks sync.Map // stockCode → struct{}{} (처음 본 종목 추적)
 
-// hash(종목코드) % N 으로 채널 인덱스 결정
-// 같은 종목은 항상 같은 채널 → 같은 워커 → 순서 보장
+var hotStockChannel map[string]int // main에서 주입 (stockCode → 전용 채널 인덱스)
+
+// 이벤트 라우팅: 핫 종목은 전용 채널, 나머지는 hash % broadcastChannelCount
 func routeChannel(stockCode string, channels []chan PriceEvent) chan PriceEvent {
+	stockEventCount.WithLabelValues(stockCode).Inc()
+
+	if idx, ok := hotStockChannel[stockCode]; ok {
+		channelEventCount.WithLabelValues(strconv.Itoa(idx)).Inc()
+		return channels[idx]
+	}
+
 	h := fnv.New32a()
 	h.Write([]byte(stockCode))
-	idx := int(h.Sum32()) % len(channels)
+	idx := int(h.Sum32()) % broadcastChannelCount
 
 	if _, loaded := seenStocks.LoadOrStore(stockCode, struct{}{}); !loaded {
 		channelStockCount.WithLabelValues(strconv.Itoa(idx)).Inc()
 	}
 	channelEventCount.WithLabelValues(strconv.Itoa(idx)).Inc()
-	stockEventCount.WithLabelValues(stockCode).Inc()
 
 	return channels[idx]
 }
