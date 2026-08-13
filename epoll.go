@@ -3,8 +3,38 @@ package main
 import (
 	"fmt"
 	"log"
+	"net"
+	"sync"
 	"syscall"
 )
+
+// clientFd → epollFd 매핑 (SO_REUSEPORT에서 여러 epoll 인스턴스 사용 시 rearm에 필요)
+var fdEpollMap sync.Map
+
+// SO_REUSEPORT 소켓 생성 + bind + listen
+// 같은 포트에 N개 호출 가능 → 커널이 연결을 N개 소켓에 분산
+func createServerSocket(port int) (int, error) {
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		return 0, fmt.Errorf("소켓 생성 실패: %w", err)
+	}
+	syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
+	syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_REUSEPORT, 1)
+	syscall.SetNonblock(fd, true)
+
+	addr := &syscall.SockaddrInet4{Port: port}
+	copy(addr.Addr[:], net.ParseIP("0.0.0.0").To4())
+
+	if err := syscall.Bind(fd, addr); err != nil {
+		syscall.Close(fd)
+		return 0, fmt.Errorf("bind 실패: %w", err)
+	}
+	if err := syscall.Listen(fd, acceptBacklog); err != nil {
+		syscall.Close(fd)
+		return 0, fmt.Errorf("listen 실패: %w", err)
+	}
+	return fd, nil
+}
 
 // epoll 인스턴스 생성 + serverFd 등록
 // 반환값: epollFd (이후 모든 epoll 작업에 사용)
@@ -82,6 +112,7 @@ func acceptClient(epollFd int, serverFd int) {
 		return
 	}
 
+	fdEpollMap.Store(clientFd, epollFd) // rearm 시 어느 epoll인지 찾기 위해 저장
 	fmt.Printf("[epoll] 새 클라이언트 등록 (FD: %d)\n", clientFd)
 }
 
